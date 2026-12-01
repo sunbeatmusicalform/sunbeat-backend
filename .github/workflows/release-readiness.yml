@@ -62,6 +62,5 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: python -m pip install pip-audit
-      - run: iconv -f UTF-16 -t UTF-8 requirements.txt > /tmp/sunbeat-requirements.txt
-      - run: python -m pip_audit --disable-pip --no-deps -r /tmp/sunbeat-requirements.txt
+      - run: python -m pip install -r requirements.txt pip-audit
+      - run: python -m pip_audit --local --skip-editable
