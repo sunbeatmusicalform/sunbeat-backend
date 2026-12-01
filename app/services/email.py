@@ -202,6 +202,8 @@ def send_public_lead_email(
     company: str | None = None,
     plan: str | None = None,
     message: str | None = None,
+    recipient: str | None = None,
+    reference: str | None = None,
 ) -> Dict[str, Any]:
     """Notify Sunbeat about a public pricing or Enterprise enquiry."""
     safe = {
@@ -229,9 +231,10 @@ def send_public_lead_email(
     </div>
     """
     return _post_resend(
-        to_email="contatofelipefonsek@gmail.com",
-        subject=f"Sunbeat · {subject_kind} · {name}",
+        to_email=recipient or "contatofelipefonsek@gmail.com",
+        subject=f"Sunbeat · Conversa comercial · {reference}" if reference else f"Sunbeat · {subject_kind} · {name}",
         html=html,
+        **({"idempotency_key": f"sunbeat-commercial-{reference}"} if reference else {}),
     )
 
 
