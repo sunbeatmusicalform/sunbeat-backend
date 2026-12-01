@@ -125,6 +125,7 @@ def _post_resend(
     cc: Optional[List[str]] = None,
     bcc: Optional[List[str]] = None,
     idempotency_key: Optional[str] = None,
+    log_provider_response: bool = True,
 ) -> Dict[str, Any]:
     if not settings.RESEND_API_KEY:
         raise RuntimeError("RESEND_API_KEY is not configured")
@@ -166,9 +167,10 @@ def _post_resend(
             "Resend error status=%s subject=%s response=%s",
             response.status_code,
             subject,
-            provider_response,
+            provider_response if log_provider_response else "[redacted]",
         )
-        raise RuntimeError(f"Failed to send email: {response_text}")
+        reason = response_text if log_provider_response else f"HTTP {response.status_code}"
+        raise RuntimeError(f"Failed to send email: {reason}")
 
     provider_message_id = _extract_provider_message_id(
         provider_response,
@@ -234,7 +236,7 @@ def send_public_lead_email(
         to_email=recipient or "contatofelipefonsek@gmail.com",
         subject=f"Sunbeat · Conversa comercial · {reference}" if reference else f"Sunbeat · {subject_kind} · {name}",
         html=html,
-        **({"idempotency_key": f"sunbeat-commercial-{reference}"} if reference else {}),
+        **({"idempotency_key": f"sunbeat-commercial-{reference}", "log_provider_response": False} if reference else {}),
     )
 
 
