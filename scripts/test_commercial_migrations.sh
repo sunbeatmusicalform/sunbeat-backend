@@ -65,3 +65,46 @@ begin
   end if;
 end $$;
 SQL
+
+# Rehearse canonical workspace RLS using a minimal synthetic Supabase auth contract.
+"${psql_test[@]}" <<'SQL'
+create schema auth;
+create function auth.uid() returns uuid language sql stable
+as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
+grant usage on schema auth to authenticated;
+create table public.workspaces(slug text primary key, label text not null);
+create table public.workspace_users(user_id uuid not null, workspace_slug text not null, role text not null);
+insert into public.workspaces values ('qa-norte','Atlas Lunar'),('qa-sul','Mapa de Cristal');
+insert into public.workspace_users values
+  ('10000000-0000-4000-8000-000000000001','qa-norte','owner'),
+  ('10000000-0000-4000-8000-000000000002','qa-sul','member');
+SQL
+"${psql_test[@]}" -f supabase/migrations/20260808192621_harden_workspace_membership_rls.sql
+"${psql_test[@]}" <<'SQL'
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+do $$
+begin
+  if (select array_agg(slug) from public.workspaces) is distinct from array['qa-norte'] then
+    raise exception 'qa-norte can see an unexpected workspace';
+  end if;
+  update public.workspaces set label = 'Atlas Lunar revisado' where slug = 'qa-norte';
+  if not found then raise exception 'owner cannot update own workspace'; end if;
+  update public.workspaces set label = 'invalid' where slug = 'qa-sul';
+  if found then raise exception 'owner can update foreign workspace'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+do $$
+begin
+  if (select array_agg(slug) from public.workspaces) is distinct from array['qa-sul'] then
+    raise exception 'qa-sul can see an unexpected workspace';
+  end if;
+  update public.workspaces set label = 'invalid' where slug = 'qa-sul';
+  if found then raise exception 'member can update workspace settings'; end if;
+  if has_table_privilege('authenticated', 'public.workspace_users','INSERT') then
+    raise exception 'user can create own membership';
+  end if;
+end $$;
+rollback;
+SQL
