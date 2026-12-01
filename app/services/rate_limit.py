@@ -39,6 +39,8 @@ def enforce_rate_limit(
     window_seconds: int,
     subject: str | None = None,
     database: Any = None,
+    identity: str | None = None,
+    identity_secret: str | None = None,
 ) -> None:
     """Consume one attempt through an atomic database function.
 
@@ -46,12 +48,19 @@ def enforce_rate_limit(
     prevents a restart or a second Fly machine from resetting abuse counters.
     """
     client = database or supabase
+    if identity is not None and not identity_secret:
+        raise HTTPException(status_code=503, detail="Abuse protection is unavailable.")
+    identifier = (
+        hmac.new(identity_secret.encode(), identity.encode(), hashlib.sha256).hexdigest()
+        if identity is not None and identity_secret
+        else _identifier(request, subject)
+    )
     try:
         result = client.rpc(
             "consume_public_rate_limit",
             {
                 "p_scope": scope,
-                "p_identifier_hash": _identifier(request, subject),
+                "p_identifier_hash": identifier,
                 "p_limit": limit,
                 "p_window_seconds": window_seconds,
             },
