@@ -125,12 +125,13 @@ def _post_resend(
     cc: Optional[List[str]] = None,
     bcc: Optional[List[str]] = None,
     idempotency_key: Optional[str] = None,
+    log_provider_response: bool = True,
+    commercial: bool = False,
 ) -> Dict[str, Any]:
-    if not settings.RESEND_API_KEY:
-        raise RuntimeError("RESEND_API_KEY is not configured")
-
-    if not settings.RESEND_FROM_EMAIL:
-        raise RuntimeError("RESEND_FROM_EMAIL is not configured")
+    api_key = settings.COMMERCIAL_RESEND_API_KEY if commercial else settings.RESEND_API_KEY
+    from_email = settings.COMMERCIAL_RESEND_FROM_EMAIL if commercial else settings.RESEND_FROM_EMAIL
+    if not api_key or not from_email:
+        raise RuntimeError("Commercial Resend sender is not configured" if commercial else "Operational Resend sender is not configured")
 
     recipients = _normalize_recipients(to_email)
     if not recipients:
@@ -139,12 +140,12 @@ def _post_resend(
     response = requests.post(
         "https://api.resend.com/emails",
         headers={
-            "Authorization": f"Bearer {settings.RESEND_API_KEY}",
+            "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
             **({"Idempotency-Key": idempotency_key} if idempotency_key else {}),
         },
         json={
-            "from": settings.RESEND_FROM_EMAIL,
+            "from": from_email,
             "to": recipients,
             "subject": subject,
             "html": html,
@@ -166,9 +167,10 @@ def _post_resend(
             "Resend error status=%s subject=%s response=%s",
             response.status_code,
             subject,
-            provider_response,
+            provider_response if log_provider_response else "[redacted]",
         )
-        raise RuntimeError(f"Failed to send email: {response_text}")
+        reason = response_text if log_provider_response else f"HTTP {response.status_code}"
+        raise RuntimeError(f"Failed to send email: {reason}")
 
     provider_message_id = _extract_provider_message_id(
         provider_response,
@@ -202,6 +204,8 @@ def send_public_lead_email(
     company: str | None = None,
     plan: str | None = None,
     message: str | None = None,
+    recipient: str | None = None,
+    reference: str | None = None,
 ) -> Dict[str, Any]:
     """Notify Sunbeat about a public pricing or Enterprise enquiry."""
     safe = {
@@ -229,9 +233,10 @@ def send_public_lead_email(
     </div>
     """
     return _post_resend(
-        to_email="contatofelipefonsek@gmail.com",
-        subject=f"Sunbeat · {subject_kind} · {name}",
+        to_email=recipient or "contatofelipefonsek@gmail.com",
+        subject=f"Sunbeat · Conversa comercial · {reference}" if reference else f"Sunbeat · {subject_kind} · {name}",
         html=html,
+        **({"idempotency_key": f"sunbeat-commercial-{reference}", "log_provider_response": False, "commercial": True} if reference else {}),
     )
 
 

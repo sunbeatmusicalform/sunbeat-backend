@@ -38,6 +38,11 @@ class Settings(BaseSettings):
 
     RESEND_API_KEY: str | None = Field(default=None)
     RESEND_FROM_EMAIL: str | None = Field(default="noreply@sunbeat.pro")
+    COMMERCIAL_LEADS_ENABLED: bool = Field(default=False)
+    COMMERCIAL_LEADS_PROXY_TOKEN: str | None = Field(default=None)
+    COMMERCIAL_LEADS_NOTIFY_TO: str | None = Field(default=None)
+    COMMERCIAL_RESEND_API_KEY: str | None = Field(default=None)
+    COMMERCIAL_RESEND_FROM_EMAIL: str | None = Field(default=None)
     RESEND_FROM_NAME: str = Field(default="Sunbeat")
 
     AIRTABLE_API_KEY: str | None = Field(default=None)
